@@ -1,12 +1,14 @@
 meta:
-  environment: python
+  environment: docker
   toolchain:
-    name: pip
-    version: 3.12
+    name: docker
+    version: latest
 
 build:
-  requirementsPath: backend/requirements.txt
+  dockerfile: Dockerfile
+  skip: false
 
 run:
-  command: gunicorn --chdir backend --bind 0.0.0.0:8000 wsgi:app
-  containerPort: 8000pip
+  persistenceMount: /data
+  containerPort: 8000
+  singleton: true
