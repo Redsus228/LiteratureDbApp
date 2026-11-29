@@ -1,7 +1,7 @@
 from flask_restx import Api, Resource, Namespace, fields
 from .models import db, Author, Book
 
-api = Api(title='Library API', version='1.0', doc='/swagger')
+api = Api(title='Library API', version='1.0', doc='/swagger', prefix='/api')
 
 # ---------- DTO ----------
 book_model = api.model('Book', {
