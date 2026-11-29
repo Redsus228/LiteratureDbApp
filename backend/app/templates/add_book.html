@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Добавить книгу{% endblock %}
+{% block content %}
+<h1>Добавить книгу</h1>
+{% if not authors %}
+  <p>Сначала <a href="{{ url_for('web.add_author') }}">добавьте автора</a>.</p>
+{% else %}
+<form method="post">
+  <p>Название: <input name="title" required value="{{ form.title or '' }}"></p>
+  <p>Год: <input name="year" type="number" min="0" value="{{ form.year or '' }}"></p>
+  <p>Автор:
+    <select name="author_id" required>
+      {% for a in authors %}
+        <option value="{{ a.id }}" {% if form.author_id|string == a.id|string %}selected{% endif %}>{{ a.name }}</option>
+      {% endfor %}
+    </select>
+  </p>
+  <button type="submit">Сохранить</button>
+</form>
+{% endif %}
+{% endblock %}

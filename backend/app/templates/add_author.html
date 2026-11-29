@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Добавить автора{% endblock %}
+{% block content %}
+<h1>Добавить автора</h1>
+<form method="post">
+  <p>Имя: <input name="name" required value="{{ form.name or '' }}"></p>
+  <button type="submit">Сохранить</button>
+</form>
+{% endblock %}

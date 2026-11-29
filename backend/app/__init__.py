@@ -6,7 +6,8 @@ from .web import web_bp
 
 
 def create_app():
-    app = Flask(__name__)  # ← первым делом создаём app
+    app = Flask(__name__)
+    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-change-me')
 
     db_path = os.path.join('/data', 'library.db') if os.path.isdir('/data') else 'library.db'
     app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'

@@ -1,52 +1,88 @@
 from flask_restx import Api, Resource, Namespace, fields
 from .models import db, Author, Book
 
-api = Api(
-    title='Library API',
-    version='1.0',
-    doc='/swagger',  # Swagger UI здесь
-)
+api = Api(title='Library API', version='1.0', doc='/swagger')
 
-ns = Namespace('books', description='Книги')
-api.add_namespace(ns)
-
-# DTO (вместо Marshmallow)
-book_model = ns.model('Book', {
+# ---------- DTO ----------
+book_model = api.model('Book', {
     'id': fields.Integer(readonly=True),
+    'title': fields.String(required=True),
+    'year': fields.Integer,
+    'author_id': fields.Integer(required=True),
+    'author_name': fields.String(attribute='author.name', readonly=True),
+})
+
+book_create_model = api.model('BookCreate', {
     'title': fields.String(required=True),
     'year': fields.Integer,
     'author_id': fields.Integer(required=True),
 })
 
-author_model = ns.model('Author', {
+author_model = api.model('Author', {
     'id': fields.Integer(readonly=True),
     'name': fields.String(required=True),
 })
 
-parser = ns.parser()
-parser.add_argument('q', type=str, location='args')
-parser.add_argument('sort', choices=('title', '-year'), location='args')
+# ---------- Books ----------
+books_ns = Namespace('books', description='Книги')
+api.add_namespace(books_ns)
 
-@ns.route('/')
+books_parser = books_ns.parser()
+books_parser.add_argument('q', type=str, location='args')
+books_parser.add_argument('author_id', type=int, location='args')
+books_parser.add_argument(
+    'sort',
+    choices=('title', '-title', 'year', '-year', 'author', '-author'),
+    location='args',
+)
+
+
+@books_ns.route('/')
 class BookList(Resource):
-    @ns.marshal_list_with(book_model)
-    @ns.expect(parser)
+    @books_ns.marshal_list_with(book_model)
+    @books_ns.expect(books_parser)
     def get(self):
-        args = parser.parse_args()
+        args = books_parser.parse_args()
         query = Book.query
         if args['q']:
             query = query.filter(Book.title.ilike(f"%{args['q']}%"))
+        if args['author_id']:
+            query = query.filter(Book.author_id == args['author_id'])
         if args['sort']:
             field = args['sort'].lstrip('-')
-            column = getattr(Book, field)
+            if field == 'author':
+                query = query.join(Author, Book.author_id == Author.id)
+                column = Author.name
+            else:
+                column = getattr(Book, field)
             query = query.order_by(column.desc() if args['sort'].startswith('-') else column)
         return query.all()
 
-    @ns.expect(book_model)
-    @ns.marshal_with(book_model, code=201)
+    @books_ns.expect(book_create_model)
+    @books_ns.marshal_with(book_model, code=201)
     def post(self):
-        data = {k: v for k, v in ns.payload.items() if k in ('title', 'year', 'author_id')}
+        data = {k: v for k, v in books_ns.payload.items() if k in ('title', 'year', 'author_id')}
         book = Book(**data)
         db.session.add(book)
         db.session.commit()
         return book, 201
+
+# ---------- Authors ----------
+authors_ns = Namespace('authors', description='Авторы')
+api.add_namespace(authors_ns)
+
+
+@authors_ns.route('/')
+class AuthorList(Resource):
+    @authors_ns.marshal_list_with(author_model)
+    def get(self):
+        return Author.query.order_by(Author.name).all()
+
+    @authors_ns.expect(author_model)
+    @authors_ns.marshal_with(author_model, code=201)
+    def post(self):
+        data = {k: v for k, v in authors_ns.payload.items() if k == 'name'}
+        author = Author(**data)
+        db.session.add(author)
+        db.session.commit()
+        return author, 201
