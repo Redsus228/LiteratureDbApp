@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Библиотека</title></head>
+<body>
+  <form method="get">
+    <input name="q" value="{{ q }}" placeholder="Поиск по названию">
+    <select name="sort">
+      <option value="title"  {% if sort == 'title'  %}selected{% endif %}>Название ↑</option>
+      <option value="-title" {% if sort == '-title' %}selected{% endif %}>Название ↓</option>
+      <option value="year"   {% if sort == 'year'   %}selected{% endif %}>Год ↑</option>
+      <option value="-year"  {% if sort == '-year'  %}selected{% endif %}>Год ↓</option>
+    </select>
+    <button type="submit">Показать</button>
+  </form>
+
+  <table>
+    <tr><th>ID</th><th>Название</th><th>Год</th><th>Автор</th></tr>
+    {% for b in books %}
+      <tr>
+        <td>{{ b.id }}</td>
+        <td>{{ b.title }}</td>
+        <td>{{ b.year }}</td>
+        <td>{{ b.author.name if b.author else '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4">Ничего не найдено</td></tr>
+    {% endfor %}
+  </table>
+</body>
+</html>

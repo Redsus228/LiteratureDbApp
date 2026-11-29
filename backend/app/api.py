@@ -45,7 +45,8 @@ class BookList(Resource):
     @ns.expect(book_model)
     @ns.marshal_with(book_model, code=201)
     def post(self):
-        book = Book(**ns.payload)
+        data = {k: v for k, v in ns.payload.items() if k in ('title', 'year', 'author_id')}
+        book = Book(**data)
         db.session.add(book)
         db.session.commit()
         return book, 201

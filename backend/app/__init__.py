@@ -1,13 +1,15 @@
+import os
 from flask import Flask
 from .models import db
 from .api import api
 from .web import web_bp
-import os
+
+
 def create_app():
+    app = Flask(__name__)  # ← первым делом создаём app
 
     db_path = os.path.join('/data', 'library.db') if os.path.isdir('/data') else 'library.db'
     app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
-    app = Flask(__name__)
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
     db.init_app(app)

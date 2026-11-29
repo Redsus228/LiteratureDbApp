@@ -10,7 +10,10 @@ def index():
     query = Book.query
     if q:
         query = query.filter(Book.title.ilike(f"%{q}%"))
+    ALLOWED_SORT = {'title', 'year', 'id'}
     field = sort.lstrip('-')
+    if field not in ALLOWED_SORT:
+        sort, field = 'title', 'title'
     column = getattr(Book, field)
     query = query.order_by(column.desc() if sort.startswith('-') else column)
     books = query.all()
