@@ -91,3 +91,22 @@ def add_author():
         flash('Автор добавлен', 'success')
         return redirect(url_for('web.list_authors'))
     return render_template('add_author.html', form={})
+
+@web_bp.route('/books/<int:id>/delete', methods=['POST'])
+def delete_book(id):
+    book = Book.query.get_or_404(id)
+    db.session.delete(book)
+    db.session.commit()
+    flash('Книга успешно удалена', 'success')
+    return redirect(url_for('web.index'))
+
+
+@web_bp.route('/authors/<int:id>/delete', methods=['POST'])
+def delete_author(id):
+    author = Author.query.get_or_404(id)
+    # Благодаря cascade="all, delete-orphan" в models.py,
+    # книги этого автора удалятся автоматически
+    db.session.delete(author)
+    db.session.commit()
+    flash('Автор и все его книги успешно удалены', 'success')
+    return redirect(url_for('web.list_authors'))

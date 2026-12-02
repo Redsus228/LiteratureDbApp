@@ -86,3 +86,29 @@ class AuthorList(Resource):
         db.session.add(author)
         db.session.commit()
         return author, 201
+
+    @books_ns.route('/<int:id>')
+    class BookDetail(Resource):
+        @books_ns.marshal_with(book_model)
+        def get(self, id):
+            return Book.query.get_or_404(id, description="Книга не найдена")
+
+        @books_ns.response(204, 'Успешно удалено')
+        def delete(self, id):
+            book = Book.query.get_or_404(id, description="Книга не найдена")
+            db.session.delete(book)
+            db.session.commit()
+            return '', 204
+
+    @authors_ns.route('/<int:id>')
+    class AuthorDetail(Resource):
+        @authors_ns.marshal_with(author_model)
+        def get(self, id):
+            return Author.query.get_or_404(id, description="Автор не найден")
+
+        @authors_ns.response(204, 'Успешно удалено')
+        def delete(self, id):
+            author = Author.query.get_or_404(id, description="Автор не найден")
+            db.session.delete(author)
+            db.session.commit()
+            return '', 204
