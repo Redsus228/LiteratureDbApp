@@ -36,7 +36,6 @@ books_parser.add_argument(
     location='args',
 )
 
-
 @books_ns.route('/')
 class BookList(Resource):
     @books_ns.marshal_list_with(book_model)
@@ -67,10 +66,33 @@ class BookList(Resource):
         db.session.commit()
         return book, 201
 
+@books_ns.route('/<int:id>')
+class BookDetail(Resource):
+    @books_ns.marshal_with(book_model)
+    def get(self, id):
+        return Book.query.get_or_404(id, description="Книга не найдена")
+
+    @books_ns.expect(book_create_model)
+    @books_ns.marshal_with(book_model)
+    def put(self, id):
+        book = Book.query.get_or_404(id, description="Книга не найдена")
+        data = {k: v for k, v in books_ns.payload.items() if k in ('title', 'year', 'author_id')}
+        for key, value in data.items():
+            setattr(book, key, value)
+        db.session.commit()
+        return book
+
+    @books_ns.response(204, 'Успешно удалено')
+    def delete(self, id):
+        book = Book.query.get_or_404(id, description="Книга не найдена")
+        db.session.delete(book)
+        db.session.commit()
+        return '', 204
+
+
 # ---------- Authors ----------
 authors_ns = Namespace('authors', description='Авторы')
 api.add_namespace(authors_ns)
-
 
 @authors_ns.route('/')
 class AuthorList(Resource):
@@ -87,28 +109,24 @@ class AuthorList(Resource):
         db.session.commit()
         return author, 201
 
-    @books_ns.route('/<int:id>')
-    class BookDetail(Resource):
-        @books_ns.marshal_with(book_model)
-        def get(self, id):
-            return Book.query.get_or_404(id, description="Книга не найдена")
+@authors_ns.route('/<int:id>')
+class AuthorDetail(Resource):
+    @authors_ns.marshal_with(author_model)
+    def get(self, id):
+        return Author.query.get_or_404(id, description="Автор не найден")
 
-        @books_ns.response(204, 'Успешно удалено')
-        def delete(self, id):
-            book = Book.query.get_or_404(id, description="Книга не найдена")
-            db.session.delete(book)
+    @authors_ns.expect(author_model)
+    @authors_ns.marshal_with(author_model)
+    def put(self, id):
+        author = Author.query.get_or_404(id, description="Автор не найден")
+        if 'name' in authors_ns.payload:
+            author.name = authors_ns.payload['name']
             db.session.commit()
-            return '', 204
+        return author
 
-    @authors_ns.route('/<int:id>')
-    class AuthorDetail(Resource):
-        @authors_ns.marshal_with(author_model)
-        def get(self, id):
-            return Author.query.get_or_404(id, description="Автор не найден")
-
-        @authors_ns.response(204, 'Успешно удалено')
-        def delete(self, id):
-            author = Author.query.get_or_404(id, description="Автор не найден")
-            db.session.delete(author)
-            db.session.commit()
-            return '', 204
+    @authors_ns.response(204, 'Успешно удалено')
+    def delete(self, id):
+        author = Author.query.get_or_404(id, description="Автор не найден")
+        db.session.delete(author)
+        db.session.commit()
+        return '', 204

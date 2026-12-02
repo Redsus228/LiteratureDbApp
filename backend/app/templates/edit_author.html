@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Редактировать автора{% endblock %}
+{% block content %}
+<h1>Редактировать автора</h1>
+<form method="post">
+  <p>Имя: <input name="name" required value="{{ author.name }}"></p>
+  <button type="submit">Сохранить изменения</button>
+  <a href="{{ url_for('web.list_authors') }}" style="margin-left: 10px;">Отмена</a>
+</form>
+{% endblock %}

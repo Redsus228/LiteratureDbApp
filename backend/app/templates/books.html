@@ -24,11 +24,7 @@
 
 <table>
   <tr>
-    <th>ID</th>
-    <th>Название</th>
-    <th>Год</th>
-    <th>Автор</th>
-    <th>Действия</th>
+    <th>ID</th><th>Название</th><th>Год</th><th>Автор</th><th>Действия</th>
   </tr>
   {% for b in books %}
     <tr>
@@ -37,6 +33,7 @@
       <td>{{ b.year or '—' }}</td>
       <td>{{ b.author.name if b.author else '—' }}</td>
       <td>
+        <a href="{{ url_for('web.edit_book', id=b.id) }}" style="margin-right: 10px;">Изменить</a>
         <form method="post" action="{{ url_for('web.delete_book', id=b.id) }}" style="display:inline;" onsubmit="return confirm('Вы уверены, что хотите удалить книгу «{{ b.title }}»?');">
           <button type="submit" style="color: red; cursor: pointer; background: none; border: none; padding: 0; font: inherit; text-decoration: underline;">Удалить</button>
         </form>

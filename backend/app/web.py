@@ -92,6 +92,8 @@ def add_author():
         return redirect(url_for('web.list_authors'))
     return render_template('add_author.html', form={})
 
+
+# --- УДАЛЕНИЕ ---
 @web_bp.route('/books/<int:id>/delete', methods=['POST'])
 def delete_book(id):
     book = Book.query.get_or_404(id)
@@ -104,9 +106,64 @@ def delete_book(id):
 @web_bp.route('/authors/<int:id>/delete', methods=['POST'])
 def delete_author(id):
     author = Author.query.get_or_404(id)
-    # Благодаря cascade="all, delete-orphan" в models.py,
-    # книги этого автора удалятся автоматически
-    db.session.delete(author)
+    db.session.delete(author)  # Благодаря cascade книги удалятся сами
     db.session.commit()
     flash('Автор и все его книги успешно удалены', 'success')
     return redirect(url_for('web.list_authors'))
+
+
+# --- РЕДАКТИРОВАНИЕ ---
+@web_bp.route('/books/<int:id>/edit', methods=['GET', 'POST'])
+def edit_book(id):
+    book = Book.query.get_or_404(id)
+    authors = Author.query.order_by(Author.name).all()
+
+    if request.method == 'POST':
+        title = request.form.get('title', '').strip()
+        year_raw = request.form.get('year', '').strip()
+        author_id = request.form.get('author_id', type=int)
+
+        errors = []
+        if not title:
+            errors.append('Название обязательно')
+        if not author_id:
+            errors.append('Выберите автора')
+
+        year = None
+        if year_raw:
+            try:
+                year = int(year_raw)
+            except ValueError:
+                errors.append('Год должен быть числом')
+
+        if errors:
+            for e in errors:
+                flash(e, 'error')
+            return render_template('edit_book.html', book=book, authors=authors), 400
+
+        book.title = title
+        book.year = year
+        book.author_id = author_id
+        db.session.commit()
+        flash('Книга обновлена', 'success')
+        return redirect(url_for('web.index'))
+
+    return render_template('edit_book.html', book=book, authors=authors)
+
+
+@web_bp.route('/authors/<int:id>/edit', methods=['GET', 'POST'])
+def edit_author(id):
+    author = Author.query.get_or_404(id)
+
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()
+        if not name:
+            flash('Имя автора обязательно', 'error')
+            return render_template('edit_author.html', author=author), 400
+
+        author.name = name
+        db.session.commit()
+        flash('Автор обновлен', 'success')
+        return redirect(url_for('web.list_authors'))
+
+    return render_template('edit_author.html', author=author)

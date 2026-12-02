@@ -4,10 +4,7 @@
 <h1>Авторы</h1>
 <table>
   <tr>
-    <th>ID</th>
-    <th>Имя</th>
-    <th>Книг</th>
-    <th>Действия</th>
+    <th>ID</th><th>Имя</th><th>Книг</th><th>Действия</th>
   </tr>
   {% for a in authors %}
     <tr>
@@ -15,6 +12,7 @@
       <td>{{ a.name }}</td>
       <td>{{ a.books|length }}</td>
       <td>
+        <a href="{{ url_for('web.edit_author', id=a.id) }}" style="margin-right: 10px;">Изменить</a>
         <form method="post" action="{{ url_for('web.delete_author', id=a.id) }}" style="display:inline;" onsubmit="return confirm('Удалить автора «{{ a.name }}» и ВСЕ его книги?');">
           <button type="submit" style="color: red; cursor: pointer; background: none; border: none; padding: 0; font: inherit; text-decoration: underline;">Удалить</button>
         </form>
