@@ -1,15 +1,16 @@
+from flask import request
 from flask_restx import Api, Resource, Namespace, fields
 from .models import db, Author, Book
 
 api = Api(title='Library API', version='1.0', doc='/swagger', prefix='/api')
 
-# ---------- DTO ----------
 book_model = api.model('Book', {
     'id': fields.Integer(readonly=True),
     'title': fields.String(required=True),
     'year': fields.Integer,
     'author_id': fields.Integer(required=True),
     'author_name': fields.String(attribute='author.name', readonly=True),
+    'is_deleted': fields.Boolean(readonly=True),
 })
 
 book_create_model = api.model('BookCreate', {
@@ -21,9 +22,9 @@ book_create_model = api.model('BookCreate', {
 author_model = api.model('Author', {
     'id': fields.Integer(readonly=True),
     'name': fields.String(required=True),
+    'is_deleted': fields.Boolean(readonly=True),
 })
 
-# ---------- Books ----------
 books_ns = Namespace('books', description='Книги')
 api.add_namespace(books_ns)
 
@@ -35,6 +36,7 @@ books_parser.add_argument(
     choices=('title', '-title', 'year', '-year', 'author', '-author'),
     location='args',
 )
+books_parser.add_argument('include_deleted', type=bool, location='args', default=False)
 
 @books_ns.route('/')
 class BookList(Resource):
@@ -43,6 +45,8 @@ class BookList(Resource):
     def get(self):
         args = books_parser.parse_args()
         query = Book.query
+        if not args.get('include_deleted'):
+            query = query.filter(Book.is_deleted == False)
         if args['q']:
             query = query.filter(Book.title.ilike(f"%{args['q']}%"))
         if args['author_id']:
@@ -70,27 +74,29 @@ class BookList(Resource):
 class BookDetail(Resource):
     @books_ns.marshal_with(book_model)
     def get(self, id):
-        return Book.query.get_or_404(id, description="Книга не найдена")
+        return Book.query.filter_by(id=id, is_deleted=False).first_or_404(description="Книга не найдена")
 
     @books_ns.expect(book_create_model)
     @books_ns.marshal_with(book_model)
     def put(self, id):
-        book = Book.query.get_or_404(id, description="Книга не найдена")
+        book = Book.query.filter_by(id=id, is_deleted=False).first_or_404(description="Книга не найдена")
         data = {k: v for k, v in books_ns.payload.items() if k in ('title', 'year', 'author_id')}
         for key, value in data.items():
             setattr(book, key, value)
         db.session.commit()
         return book
 
-    @books_ns.response(204, 'Успешно удалено')
+    @books_ns.response(200, 'Книга удалена')
+    @books_ns.response(400, 'Требуется подтверждение')
     def delete(self, id):
-        book = Book.query.get_or_404(id, description="Книга не найдена")
-        db.session.delete(book)
+        confirm = request.args.get('confirm', '').lower() in ('true', '1', 'yes')
+        if not confirm:
+            return {'message': 'Для удаления необходимо подтверждение: ?confirm=true'}, 400
+        book = Book.query.filter_by(id=id, is_deleted=False).first_or_404(description="Книга не найдена")
+        book.is_deleted = True
         db.session.commit()
-        return '', 204
+        return {'message': 'Книга перемещена в архив (soft delete)', 'id': id}, 200
 
-
-# ---------- Authors ----------
 authors_ns = Namespace('authors', description='Авторы')
 api.add_namespace(authors_ns)
 
@@ -98,7 +104,7 @@ api.add_namespace(authors_ns)
 class AuthorList(Resource):
     @authors_ns.marshal_list_with(author_model)
     def get(self):
-        return Author.query.order_by(Author.name).all()
+        return Author.query.filter_by(is_deleted=False).order_by(Author.name).all()
 
     @authors_ns.expect(author_model)
     @authors_ns.marshal_with(author_model, code=201)
@@ -113,20 +119,25 @@ class AuthorList(Resource):
 class AuthorDetail(Resource):
     @authors_ns.marshal_with(author_model)
     def get(self, id):
-        return Author.query.get_or_404(id, description="Автор не найден")
+        return Author.query.filter_by(id=id, is_deleted=False).first_or_404(description="Автор не найден")
 
     @authors_ns.expect(author_model)
     @authors_ns.marshal_with(author_model)
     def put(self, id):
-        author = Author.query.get_or_404(id, description="Автор не найден")
+        author = Author.query.filter_by(id=id, is_deleted=False).first_or_404(description="Автор не найден")
         if 'name' in authors_ns.payload:
             author.name = authors_ns.payload['name']
             db.session.commit()
         return author
 
-    @authors_ns.response(204, 'Успешно удалено')
+    @authors_ns.response(200, 'Автор удалён')
     def delete(self, id):
-        author = Author.query.get_or_404(id, description="Автор не найден")
-        db.session.delete(author)
+        confirm = request.args.get('confirm', '').lower() in ('true', '1', 'yes')
+        if not confirm:
+            return {'message': 'Для удаления необходимо подтверждение: ?confirm=true'}, 400
+        author = Author.query.filter_by(id=id, is_deleted=False).first_or_404(description="Автор не найден")
+        author.is_deleted = True
+        for book in author.books:
+            book.is_deleted = True
         db.session.commit()
-        return '', 204
+        return {'message': 'Автор и его книги перемещены в архив', 'id': id}, 200

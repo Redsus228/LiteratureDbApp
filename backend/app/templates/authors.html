@@ -10,7 +10,7 @@
     <tr>
       <td>{{ a.id }}</td>
       <td>{{ a.name }}</td>
-      <td>{{ a.books|length }}</td>
+      <td>{{ a.books | selectattr('is_deleted', 'equalto', false) | list | length }}</td>
       <td>
         <a href="{{ url_for('web.edit_author', id=a.id) }}" style="margin-right: 10px;">Изменить</a>
         <form method="post" action="{{ url_for('web.delete_author', id=a.id) }}" style="display:inline;" onsubmit="return confirm('Удалить автора «{{ a.name }}» и ВСЕ его книги?');">
