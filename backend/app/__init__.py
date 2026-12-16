@@ -6,7 +6,7 @@ from sqlalchemy import text
 from .models import db
 from .api import api
 from .web import web_bp
-
+import json
 VERIFY_TOKEN = 'TUSUR-DUVALIN-20261215-A31ADBB7'
 
 
@@ -46,10 +46,27 @@ def create_app():
     app.register_blueprint(web_bp)
 
     # --- Верификационный эндпоинт для ТУСУР-чекера ---
-    disease_store = {}
+    def _disease_store_path():
+        base = '/data' if os.path.isdir('/data') else '.'
+        return os.path.join(base, 'disease_store.json')
+
+    def _load_disease_store():
+        path = _disease_store_path()
+        if os.path.exists(path):
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+            except Exception:
+                return {}
+        return {}
+
+    def _save_disease_store(store):
+        with open(_disease_store_path(), 'w', encoding='utf-8') as f:
+            json.dump(store, f, ensure_ascii=False)
 
     @app.route('/api/disease/', methods=['POST', 'GET'], strict_slashes=False)
     def disease_verify():
+        store = _load_disease_store()
         if request.method == 'POST':
             data = request.get_json(silent=True) or {}
             rec_id = hashlib.md5(
@@ -64,12 +81,12 @@ def create_app():
                 'recovered': data.get('recovered', 0),
                 'deaths': data.get('deaths', 0),
             }
-            disease_store[rec_id] = record
+            store[rec_id] = record
+            _save_disease_store(store)
             return jsonify(record), 201
         else:
-            # Возвращаем последнюю запись как объект (как в примере задания)
-            if disease_store:
-                latest = list(disease_store.values())[-1]
+            if store:
+                latest = list(store.values())[-1]
                 return jsonify(latest), 200
             return jsonify({}), 200
 
