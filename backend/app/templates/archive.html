@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Архив{% endblock %}
+{% block content %}
+<h1>Архив (мягко удалённые записи)</h1>
+
+<h2>Книги</h2>
+<table>
+  <tr>
+    <th>ID</th><th>Название</th><th>Год</th><th>Автор</th><th>Действия</th>
+  </tr>
+  {% for b in books %}
+    <tr>
+      <td>{{ b.id }}</td>
+      <td>{{ b.title }}</td>
+      <td>{{ b.year or '—' }}</td>
+      <td>{{ b.author.name if b.author else '—' }}</td>
+      <td>
+        <form method="post" action="{{ url_for('web.restore_book', id=b.id) }}" style="display:inline;">
+          <button type="submit">Восстановить</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5">Архив книг пуст</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Авторы</h2>
+<table>
+  <tr>
+    <th>ID</th><th>Имя</th><th>Действия</th>
+  </tr>
+  {% for a in authors %}
+    <tr>
+      <td>{{ a.id }}</td>
+      <td>{{ a.name }}</td>
+      <td>
+        <form method="post" action="{{ url_for('web.restore_author', id=a.id) }}" style="display:inline;">
+          <button type="submit">Восстановить</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="3">Архив авторов пуст</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

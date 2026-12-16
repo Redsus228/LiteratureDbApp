@@ -100,6 +100,21 @@ class BookDetail(Resource):
 authors_ns = Namespace('authors', description='Авторы')
 api.add_namespace(authors_ns)
 
+@books_ns.route('/<int:id>/restore')
+class BookRestore(Resource):
+    @books_ns.response(200, 'Книга восстановлена')
+    @books_ns.marshal_with(book_model)
+    def post(self, id):
+        book = Book.query.filter_by(id=id, is_deleted=True).first_or_404(
+            description="Книга не найдена в архиве"
+        )
+        book.is_deleted = False
+        db.session.commit()
+        return book
+
+authors_parser = authors_ns.parser()
+authors_parser.add_argument('include_deleted', type=bool, location='args', default=False)
+
 @authors_ns.route('/')
 class AuthorList(Resource):
     @authors_ns.marshal_list_with(author_model)
@@ -114,6 +129,15 @@ class AuthorList(Resource):
         db.session.add(author)
         db.session.commit()
         return author, 201
+
+    @authors_ns.marshal_list_with(author_model)
+    @authors_ns.expect(authors_parser)
+    def get(self):
+        args = authors_parser.parse_args()
+        query = Author.query
+        if not args.get('include_deleted'):
+            query = query.filter(Author.is_deleted == False)
+        return query.order_by(Author.name).all()
 
 @authors_ns.route('/<int:id>')
 class AuthorDetail(Resource):
@@ -141,3 +165,15 @@ class AuthorDetail(Resource):
             book.is_deleted = True
         db.session.commit()
         return {'message': 'Автор и его книги перемещены в архив', 'id': id}, 200
+
+@authors_ns.route('/<int:id>/restore')
+class AuthorRestore(Resource):
+    @authors_ns.response(200, 'Автор восстановлен')
+    @authors_ns.marshal_with(author_model)
+    def post(self, id):
+        author = Author.query.filter_by(id=id, is_deleted=True).first_or_404(
+            description="Автор не найден в архиве"
+        )
+        author.is_deleted = False
+        db.session.commit()
+        return author

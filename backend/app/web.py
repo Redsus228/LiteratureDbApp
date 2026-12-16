@@ -156,3 +156,29 @@ def edit_author(id):
         flash('Автор обновлен', 'success')
         return redirect(url_for('web.list_authors'))
     return render_template('edit_author.html', author=author)
+
+@web_bp.route('/archive')
+def archive():
+    return render_template(
+        'archive.html',
+        books=Book.query.filter_by(is_deleted=True).order_by(Book.title).all(),
+        authors=Author.query.filter_by(is_deleted=True).order_by(Author.name).all(),
+    )
+
+
+@web_bp.route('/books/<int:id>/restore', methods=['POST'])
+def restore_book(id):
+    book = Book.query.filter_by(id=id, is_deleted=True).first_or_404()
+    book.is_deleted = False
+    db.session.commit()
+    flash('Книга восстановлена из архива', 'success')
+    return redirect(url_for('web.archive'))
+
+
+@web_bp.route('/authors/<int:id>/restore', methods=['POST'])
+def restore_author(id):
+    author = Author.query.filter_by(id=id, is_deleted=True).first_or_404()
+    author.is_deleted = False
+    db.session.commit()
+    flash('Автор восстановлен из архива', 'success')
+    return redirect(url_for('web.archive'))
