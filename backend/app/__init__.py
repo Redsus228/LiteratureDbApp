@@ -2,17 +2,36 @@ import os
 import re
 import hashlib
 from flask import Flask, request, jsonify
+from sqlalchemy import text
 from .models import db
 from .api import api
 from .web import web_bp
 
 VERIFY_TOKEN = 'TUSUR-DUVALIN-20261215-A31ADBB7'
 
+
 def normalize_text(text: str) -> str:
     lines = [line.strip() for line in text.split('\n')]
     lines = [line for line in lines if line]
     lines = [re.sub(r'\s+', ' ', line) for line in lines]
     return '\n'.join(lines)
+
+
+def _ensure_is_deleted_columns():
+    """
+    Автомиграция для уже существующей SQLite-БД:
+    добавляет колонку is_deleted в таблицы books и authors,
+    если её там ещё нет.
+    """
+    for table in ('books', 'authors'):
+        rows = db.session.execute(text(f"PRAGMA table_info({table})")).fetchall()
+        columns = {row[1] for row in rows}
+        if 'is_deleted' not in columns:
+            db.session.execute(text(
+                f"ALTER TABLE {table} ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0"
+            ))
+    db.session.commit()
+
 
 def create_app():
     app = Flask(__name__)
@@ -26,10 +45,10 @@ def create_app():
     api.init_app(app)
     app.register_blueprint(web_bp)
 
-    # --- Верификационный эндпоинт (совместимость с ТУСУР-чекером) ---
+    # --- Верификационный эндпоинт для ТУСУР-чекера ---
     disease_store = {}
 
-    @app.route('/api/disease/', methods=['POST', 'GET'])
+    @app.route('/api/disease/', methods=['POST', 'GET'], strict_slashes=False)
     def disease_verify():
         if request.method == 'POST':
             data = request.get_json(silent=True) or {}
@@ -48,7 +67,11 @@ def create_app():
             disease_store[rec_id] = record
             return jsonify(record), 201
         else:
-            return jsonify(list(disease_store.values())), 200
+            # Возвращаем последнюю запись как объект (как в примере задания)
+            if disease_store:
+                latest = list(disease_store.values())[-1]
+                return jsonify(latest), 200
+            return jsonify({}), 200
 
     @app.after_request
     def add_verify_hash(response):
@@ -66,5 +89,6 @@ def create_app():
 
     with app.app_context():
         db.create_all()
+        _ensure_is_deleted_columns()  # <-- добавляет колонки в старую БД
 
     return app
