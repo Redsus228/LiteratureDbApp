@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Статистика{% endblock %}
+{% block content %}
+<h1>Статистика</h1>
+
+<h2>Книги</h2>
+<table>
+  <tr><th>Поле</th><th>min</th><th>max</th><th>avg</th></tr>
+  <tr>
+    <td>id</td>
+    <td>{{ book_stats.id.min if book_stats.id.min is not none else '—' }}</td>
+    <td>{{ book_stats.id.max if book_stats.id.max is not none else '—' }}</td>
+    <td>{{ '%.2f'|format(book_stats.id.avg) if book_stats.id.avg is not none else '—' }}</td>
+  </tr>
+  <tr>
+    <td>year</td>
+    <td>{{ book_stats.year.min if book_stats.year.min is not none else '—' }}</td>
+    <td>{{ book_stats.year.max if book_stats.year.max is not none else '—' }}</td>
+    <td>{{ '%.2f'|format(book_stats.year.avg) if book_stats.year.avg is not none else '—' }}</td>
+  </tr>
+  <tr>
+    <td>author_id</td>
+    <td>{{ book_stats.author_id.min if book_stats.author_id.min is not none else '—' }}</td>
+    <td>{{ book_stats.author_id.max if book_stats.author_id.max is not none else '—' }}</td>
+    <td>{{ '%.2f'|format(book_stats.author_id.avg) if book_stats.author_id.avg is not none else '—' }}</td>
+  </tr>
+</table>
+<p>Всего книг: {{ book_stats.count }}</p>
+
+<h2>Авторы</h2>
+<table>
+  <tr><th>Поле</th><th>min</th><th>max</th><th>avg</th></tr>
+  <tr>
+    <td>id</td>
+    <td>{{ author_stats.id.min if author_stats.id.min is not none else '—' }}</td>
+    <td>{{ author_stats.id.max if author_stats.id.max is not none else '—' }}</td>
+    <td>{{ '%.2f'|format(author_stats.id.avg) if author_stats.id.avg is not none else '—' }}</td>
+  </tr>
+  <tr>
+    <td>birth_year</td>
+    <td>{{ author_stats.birth_year.min if author_stats.birth_year.min is not none else '—' }}</td>
+    <td>{{ author_stats.birth_year.max if author_stats.birth_year.max is not none else '—' }}</td>
+    <td>{{ '%.2f'|format(author_stats.birth_year.avg) if author_stats.birth_year.avg is not none else '—' }}</td>
+  </tr>
+</table>
+<p>Всего авторов: {{ author_stats.count }}</p>
+{% endblock %}

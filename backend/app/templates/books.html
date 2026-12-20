@@ -11,12 +11,24 @@
     {% endfor %}
   </select>
   <select name="sort">
-    <option value="title"   {% if sort == 'title'   %}selected{% endif %}>Название ↑</option>
-    <option value="-title"  {% if sort == '-title'  %}selected{% endif %}>Название ↓</option>
-    <option value="year"    {% if sort == 'year'    %}selected{% endif %}>Год ↑</option>
-    <option value="-year"   {% if sort == '-year'   %}selected{% endif %}>Год ↓</option>
-    <option value="author"  {% if sort == 'author'  %}selected{% endif %}>Автор ↑</option>
-    <option value="-author" {% if sort == '-author' %}selected{% endif %}>Автор ↓</option>
+    <option value="title"     {% if sort == 'title'     %}selected{% endif %}>Название ↑</option>
+    <option value="-title"    {% if sort == '-title'    %}selected{% endif %}>Название ↓</option>
+    <option value="year"      {% if sort == 'year'      %}selected{% endif %}>Год ↑</option>
+    <option value="-year"     {% if sort == '-year'     %}selected{% endif %}>Год ↓</option>
+    <option value="author"    {% if sort == 'author'    %}selected{% endif %}>Автор ↑</option>
+    <option value="-author"   {% if sort == '-author'   %}selected{% endif %}>Автор ↓</option>
+    <option value="id"        {% if sort == 'id'        %}selected{% endif %}>ID ↑</option>
+    <option value="-id"       {% if sort == '-id'       %}selected{% endif %}>ID ↓</option>
+    <option value="author_id" {% if sort == 'author_id' %}selected{% endif %}>ID автора ↑</option>
+    <option value="-author_id"{% if sort == '-author_id'%}selected{% endif %}>ID автора ↓</option>
+    <option value="genre"     {% if sort == 'genre'     %}selected{% endif %}>Жанр ↑</option>
+    <option value="-genre"    {% if sort == '-genre'    %}selected{% endif %}>Жанр ↓</option>
+    <option value="publisher" {% if sort == 'publisher' %}selected{% endif %}>Издательство ↑</option>
+    <option value="-publisher"{% if sort == '-publisher'%}selected{% endif %}>Издательство ↓</option>
+    <option value="isbn"      {% if sort == 'isbn'      %}selected{% endif %}>ISBN ↑</option>
+    <option value="-isbn"     {% if sort == '-isbn'     %}selected{% endif %}>ISBN ↓</option>
+    <option value="is_deleted"{% if sort == 'is_deleted'%}selected{% endif %}>Удалён ↑</option>
+    <option value="-is_deleted"{% if sort == '-is_deleted'%}selected{% endif %}>Удалён ↓</option>
   </select>
   <button type="submit">Показать</button>
   <a href="{{ url_for('web.index') }}">Сбросить</a>
@@ -24,13 +36,23 @@
 
 <table>
   <tr>
-    <th>ID</th><th>Название</th><th>Год</th><th>Автор</th><th>Действия</th>
+    <th>ID</th>
+    <th>Название</th>
+    <th>Год</th>
+    <th>Жанр</th>
+    <th>Издательство</th>
+    <th>ISBN</th>
+    <th>Автор</th>
+    <th>Действия</th>
   </tr>
   {% for b in books %}
     <tr>
       <td>{{ b.id }}</td>
       <td>{{ b.title }}</td>
       <td>{{ b.year or '—' }}</td>
+      <td>{{ b.genre or '—' }}</td>
+      <td>{{ b.publisher or '—' }}</td>
+      <td>{{ b.isbn or '—' }}</td>
       <td>{{ b.author.name if b.author else '—' }}</td>
       <td>
         <a href="{{ url_for('web.edit_book', id=b.id) }}" style="margin-right: 10px;">Изменить</a>
@@ -40,7 +62,7 @@
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="5">Ничего не найдено</td></tr>
+    <tr><td colspan="8">Ничего не найдено</td></tr>
   {% endfor %}
 </table>
 {% endblock %}

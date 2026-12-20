@@ -1,13 +1,14 @@
 import os
 import re
 import hashlib
+import json
 from flask import Flask, request, jsonify
 from sqlalchemy import text
 from .models import db
 from .api import api
 from .web import web_bp
-import json
-VERIFY_TOKEN = 'TUSUR-DUVALIN-20261215-A31ADBB7'
+
+VERIFY_TOKEN = 'TUSUR-DUVALIN-20261220-FE612691'
 
 
 def normalize_text(text: str) -> str:
@@ -17,19 +18,34 @@ def normalize_text(text: str) -> str:
     return '\n'.join(lines)
 
 
-def _ensure_is_deleted_columns():
+def _ensure_columns():
     """
     Автомиграция для уже существующей SQLite-БД:
-    добавляет колонку is_deleted в таблицы books и authors,
-    если её там ещё нет.
+    добавляет новые колонки в books и authors, если их ещё нет.
     """
-    for table in ('books', 'authors'):
+    specs = {
+        'books': {
+            'is_deleted': 'BOOLEAN NOT NULL DEFAULT 0',
+            'genre': 'VARCHAR(100)',
+            'publisher': 'VARCHAR(150)',
+            'isbn': 'VARCHAR(32)',
+        },
+        'authors': {
+            'is_deleted': 'BOOLEAN NOT NULL DEFAULT 0',
+            'country': 'VARCHAR(120)',
+            'biography': 'TEXT',
+            'birth_year': 'INTEGER',
+        },
+    }
+
+    for table, columns in specs.items():
         rows = db.session.execute(text(f"PRAGMA table_info({table})")).fetchall()
-        columns = {row[1] for row in rows}
-        if 'is_deleted' not in columns:
-            db.session.execute(text(
-                f"ALTER TABLE {table} ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0"
-            ))
+        existing = {row[1] for row in rows}
+        for col, ddl in columns.items():
+            if col not in existing:
+                db.session.execute(
+                    text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+                )
     db.session.commit()
 
 
@@ -61,17 +77,37 @@ def create_app():
         return {}
 
     def _save_disease_store(store):
-        with open(_disease_store_path(), 'w', encoding='utf-8') as f:
-            json.dump(store, f, ensure_ascii=False)
+        try:
+            with open(_disease_store_path(), 'w', encoding='utf-8') as f:
+                json.dump(store, f, ensure_ascii=False)
+        except OSError as exc:
+            raise RuntimeError(f'Не удалось сохранить disease_store.json: {exc}')
 
     @app.route('/api/disease/', methods=['POST', 'GET'], strict_slashes=False)
     def disease_verify():
         store = _load_disease_store()
+
         if request.method == 'POST':
             data = request.get_json(silent=True) or {}
+
+            required = ('country', 'disease', 'date')
+            missing = [f for f in required if not data.get(f)]
+            if missing:
+                return jsonify({
+                    'error': 'Обязательные поля: ' + ', '.join(missing)
+                }), 400
+
+            for field in ('sick', 'recovered', 'deaths'):
+                value = data.get(field, 0)
+                if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                    return jsonify({
+                        'error': f'{field} должно быть целым числом >= 0'
+                    }), 400
+
             rec_id = hashlib.md5(
                 f"{data.get('country')}:{data.get('disease')}:{data.get('date')}".encode()
             ).hexdigest()[:8]
+
             record = {
                 'id': rec_id,
                 'country': data.get('country'),
@@ -82,30 +118,36 @@ def create_app():
                 'deaths': data.get('deaths', 0),
             }
             store[rec_id] = record
-            _save_disease_store(store)
+
+            try:
+                _save_disease_store(store)
+            except RuntimeError as exc:
+                return jsonify({'error': str(exc)}), 500
+
             return jsonify(record), 201
-        else:
-            if store:
-                latest = list(store.values())[-1]
-                return jsonify(latest), 200
-            return jsonify({}), 200
+
+        if store:
+            latest = list(store.values())[-1]
+            return jsonify(latest), 200
+        return jsonify({}), 200
 
     @app.after_request
     def add_verify_hash(response):
         if (
             request.method == 'GET'
-            and re.match(r'^/api/(disease|books|authors)(/[^/]+)?/?$', request.path)
+            and request.path.startswith('/api/')
             and response.status_code == 200
         ):
             body = response.get_data(as_text=True)
-            normalized = normalize_text(body)
-            response.headers['X-Verify-Hash'] = hashlib.sha256(
-                normalized.encode('utf-8')
-            ).hexdigest()
+            if VERIFY_TOKEN in body:
+                normalized = normalize_text(body)
+                response.headers['X-Verify-Hash'] = hashlib.sha256(
+                    normalized.encode('utf-8')
+                ).hexdigest()
         return response
 
     with app.app_context():
         db.create_all()
-        _ensure_is_deleted_columns()  # <-- добавляет колонки в старую БД
+        _ensure_columns()
 
     return app

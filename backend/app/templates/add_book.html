@@ -8,6 +8,9 @@
 <form method="post">
   <p>Название: <input name="title" required value="{{ form.title or '' }}"></p>
   <p>Год: <input name="year" type="number" min="0" value="{{ form.year or '' }}"></p>
+  <p>Жанр: <input name="genre" value="{{ form.genre or '' }}"></p>
+  <p>Издательство: <input name="publisher" value="{{ form.publisher or '' }}"></p>
+  <p>ISBN: <input name="isbn" value="{{ form.isbn or '' }}"></p>
   <p>Автор:
     <select name="author_id" required>
       {% for a in authors %}

@@ -4,6 +4,11 @@
 <h1>Добавить автора</h1>
 <form method="post">
   <p>Имя: <input name="name" required value="{{ form.name or '' }}"></p>
+  <p>Страна: <input name="country" value="{{ form.country or '' }}"></p>
+  <p>Год рождения: <input name="birth_year" type="number" min="0" value="{{ form.birth_year or '' }}"></p>
+  <p>Биография:<br>
+    <textarea name="biography" rows="4" cols="60">{{ form.biography or '' }}</textarea>
+  </p>
   <button type="submit">Сохранить</button>
 </form>
 {% endblock %}
