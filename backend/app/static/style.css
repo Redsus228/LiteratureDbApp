@@ -1,0 +1,203 @@
+/* Общие стили страницы */
+
+body {
+    font-family: Arial, sans-serif;
+    max-width: 1200px;
+    margin: 25px auto;
+    padding: 0 20px;
+    color: #252525;
+}
+
+h1 {
+    font-size: 26px;
+    margin: 24px 0 18px;
+}
+
+h2 {
+    font-size: 21px;
+    margin-top: 25px;
+}
+
+a {
+    color: #285b8f;
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+
+/* Навигация */
+
+nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    padding: 14px 18px;
+    background: #34495e;
+    border-radius: 5px;
+}
+
+nav a {
+    color: white;
+}
+
+
+/* Таблицы */
+
+.table-wrapper {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+    font-size: 15px;
+}
+
+th, td {
+    padding: 10px;
+    border: 1px solid #d6d6d6;
+    text-align: left;
+}
+
+th {
+    background: #edf1f5;
+}
+
+tbody tr:hover {
+    background: #f5f8fb;
+}
+
+
+/* Поля ввода и кнопки */
+
+input, select, button {
+    padding: 8px 12px;
+    font-size: 15px;
+    border: 1px solid #bfc5cb;
+    border-radius: 4px;
+    box-sizing: border-box;
+}
+
+button {
+    background: #35689a;
+    color: white;
+    border: none;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #28527a;
+}
+
+button:disabled {
+    background: #999;
+    cursor: not-allowed;
+}
+
+.btn-delete {
+    background: #b94444;
+}
+
+.btn-delete:hover {
+    background: #983535;
+}
+
+.btn-restore {
+    background: #38834a;
+}
+
+.btn-restore:hover {
+    background: #286437;
+}
+
+
+/* Формы добавления и редактирования */
+
+.data-form {
+    max-width: 480px;
+}
+
+.data-form label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: bold;
+}
+
+.data-form input,
+.data-form select {
+    width: 100%;
+    margin-bottom: 15px;
+}
+
+.data-form input:focus,
+.data-form select:focus {
+    outline: 1px solid #35689a;
+}
+
+.form-actions {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-top: 5px;
+}
+
+
+/* Фильтрация и действия с записями */
+
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.actions form {
+    margin: 0;
+}
+
+.actions button {
+    padding: 6px 10px;
+    font-size: 14px;
+}
+
+
+/* Уведомления */
+
+.flash {
+    margin: 15px 0;
+    padding: 12px;
+    border-radius: 4px;
+}
+
+.flash-error {
+    background: #f8dddd;
+    color: #8b2525;
+}
+
+.flash-success {
+    background: #def1e1;
+    color: #246b32;
+}
+
+
+/* Дополнительная информация */
+
+.info {
+    color: #555;
+    font-size: 14px;
+}
+
+.required {
+    color: #b94444;
+}

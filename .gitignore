@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Виртуальное окружение
+.venv/
+venv/
+
+# Настройки среды разработки
+.idea/
+.vscode/
+
+# Переменные окружения
+.env
+
+# База данных
+data/
+instance/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Журналы
+*.log
+
+# Устаревшее хранилище
+disease_store.json
+
+# Системные файлы
+.DS_Store
+Thumbs.db
+# Результаты автоматизированного тестирования
+test_results.txt

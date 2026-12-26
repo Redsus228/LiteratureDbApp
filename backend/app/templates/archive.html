@@ -1,49 +1,168 @@
 {% extends "base.html" %}
-{% block title %}Архив{% endblock %}
-{% block content %}
-<h1>Архив (мягко удалённые записи)</h1>
 
-<h2>Книги</h2>
-<table>
-  <tr>
-    <th>ID</th><th>Название</th><th>Год</th><th>Жанр</th><th>Автор</th><th>Действия</th>
-  </tr>
-  {% for b in books %}
-    <tr>
-      <td>{{ b.id }}</td>
-      <td>{{ b.title }}</td>
-      <td>{{ b.year or '—' }}</td>
-      <td>{{ b.genre or '—' }}</td>
-      <td>{{ b.author.name if b.author else '—' }}</td>
-      <td>
-        <form method="post" action="{{ url_for('web.restore_book', id=b.id) }}" style="display:inline;">
-          <button type="submit">Восстановить</button>
-        </form>
-      </td>
-    </tr>
-  {% else %}
-    <tr><td colspan="6">Архив книг пуст</td></tr>
-  {% endfor %}
-</table>
+{% block title %}Архив{% endblock %}
+
+{% block content %}
+
+<h1>Архив удалённых записей</h1>
+
+<p class="info">
+    Записи в архиве сохраняются в базе данных
+    и могут быть восстановлены.
+</p>
+
+<h2>Литературные произведения</h2>
+
+<div class="table-wrapper">
+
+    <table>
+
+        <thead>
+        <tr>
+            <th>ID</th>
+            <th>Название</th>
+            <th>Автор</th>
+            <th>Год</th>
+            <th>Жанр</th>
+            <th>Страниц</th>
+            <th>Тираж</th>
+            <th>Действия</th>
+        </tr>
+        </thead>
+
+        <tbody>
+
+        {% for book in books %}
+
+        <tr>
+            <td>{{ book.id }}</td>
+
+            <td>{{ book.title }}</td>
+
+            <td>
+                {{ book.author.name if book.author else '—' }}
+            </td>
+
+            <td>{{ book.year or '—' }}</td>
+
+            <td>{{ book.genre or '—' }}</td>
+
+            <td>{{ book.page_count or '—' }}</td>
+
+            <td>
+                {{ book.circulation
+                if book.circulation is not none else '—' }}
+            </td>
+
+            <td>
+
+                {% if book.author and not book.author.is_deleted %}
+
+                <form
+                        method="post"
+                        action="{{ url_for('web.restore_book',
+                                                   id=book.id) }}"
+                >
+                    <button type="submit" class="btn-restore">
+                        Восстановить
+                    </button>
+                </form>
+
+                {% else %}
+
+                <button type="button" disabled>
+                    Восстановить
+                </button>
+
+                <p class="info">
+                    Сначала восстановите автора
+                </p>
+
+                {% endif %}
+
+            </td>
+        </tr>
+
+        {% else %}
+
+        <tr>
+            <td colspan="8">Архив книг пуст</td>
+        </tr>
+
+        {% endfor %}
+
+        </tbody>
+
+    </table>
+
+</div>
+
+<p class="info">
+    Книг в архиве: {{ books | length }}
+</p>
+
 
 <h2>Авторы</h2>
-<table>
-  <tr>
-    <th>ID</th><th>Имя</th><th>Страна</th><th>Действия</th>
-  </tr>
-  {% for a in authors %}
-    <tr>
-      <td>{{ a.id }}</td>
-      <td>{{ a.name }}</td>
-      <td>{{ a.country or '—' }}</td>
-      <td>
-        <form method="post" action="{{ url_for('web.restore_author', id=a.id) }}" style="display:inline;">
-          <button type="submit">Восстановить</button>
-        </form>
-      </td>
-    </tr>
-  {% else %}
-    <tr><td colspan="4">Архив авторов пуст</td></tr>
-  {% endfor %}
-</table>
+
+<div class="table-wrapper">
+
+    <table>
+
+        <thead>
+        <tr>
+            <th>ID</th>
+            <th>ФИО автора</th>
+            <th>Страна</th>
+            <th>Год рождения</th>
+            <th>Год смерти</th>
+            <th>Действия</th>
+        </tr>
+        </thead>
+
+        <tbody>
+
+        {% for author in authors %}
+
+        <tr>
+            <td>{{ author.id }}</td>
+
+            <td>{{ author.name }}</td>
+
+            <td>{{ author.country or '—' }}</td>
+
+            <td>{{ author.birth_year or '—' }}</td>
+
+            <td>{{ author.death_year or '—' }}</td>
+
+            <td>
+                <form
+                        method="post"
+                        action="{{ url_for('web.restore_author',
+                                               id=author.id) }}"
+                >
+                    <button type="submit" class="btn-restore">
+                        Восстановить
+                    </button>
+                </form>
+            </td>
+        </tr>
+
+        {% else %}
+
+        <tr>
+            <td colspan="6">Архив авторов пуст</td>
+        </tr>
+
+        {% endfor %}
+
+        </tbody>
+
+    </table>
+
+</div>
+
+<p class="info">
+    Авторов в архиве: {{ authors | length }}
+</p>
+
 {% endblock %}

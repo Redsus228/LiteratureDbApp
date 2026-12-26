@@ -1,38 +1,63 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <title>{% block title %}Библиотека{% endblock %}</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2em auto; padding: 0 1em; }
-    table { border-collapse: collapse; width: 100%; margin-top: 1em; }
-    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
-    th { background: #f3f3f3; }
-    nav a { margin-right: 1em; }
-    .flash { padding: 8px 12px; margin: 4px 0; border-radius: 4px; }
-    .flash-error { background: #fee; color: #900; }
-    .flash-success { background: #efe; color: #060; }
-    form.filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 1em 0; align-items: center; }
-    form.filters input, form.filters select, form.filters button { padding: 4px 8px; }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>
+        {% block title %}Литературный каталог{% endblock %}
+    </title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
 </head>
+
 <body>
-  <nav>
-    <a href="{{ url_for('web.index') }}">Книги</a>
-    <a href="{{ url_for('web.add_book') }}">Добавить книгу</a>
-    <a href="{{ url_for('web.list_authors') }}">Авторы</a>
-    <a href="{{ url_for('web.add_author') }}">Добавить автора</a>
-    <a href="{{ url_for('web.archive') }}">Архив</a>
-    <a href="{{ url_for('web.stats') }}">Статистика</a>
-    <a href="/swagger">Swagger</a>
-  </nav>
 
-  {% with msgs = get_flashed_messages(with_categories=true) %}
-    {% for cat, msg in msgs %}
-      <div class="flash flash-{{ cat }}">{{ msg }}</div>
+<nav>
+    <a href="{{ url_for('web.index') }}">
+        Книги
+    </a>
+
+    <a href="{{ url_for('web.add_book') }}">
+        Добавить книгу
+    </a>
+
+    <a href="{{ url_for('web.list_authors') }}">
+        Авторы
+    </a>
+
+    <a href="{{ url_for('web.add_author') }}">
+        Добавить автора
+    </a>
+
+    <a href="{{ url_for('web.archive') }}">
+        Архив
+    </a>
+
+    <a href="{{ url_for('web.stats') }}">
+        Статистика
+    </a>
+
+    <a href="/swagger">
+        Swagger
+    </a>
+</nav>
+
+<main>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <div class="flash flash-{{ category }}" role="status">
+        {{ message }}
+    </div>
     {% endfor %}
-  {% endwith %}
+    {% endwith %}
 
-  {% block content %}{% endblock %}
+    {% block content %}
+    {% endblock %}
+
+</main>
+
 </body>
 </html>

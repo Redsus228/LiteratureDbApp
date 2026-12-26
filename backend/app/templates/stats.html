@@ -1,47 +1,103 @@
 {% extends "base.html" %}
-{% block title %}Статистика{% endblock %}
-{% block content %}
-<h1>Статистика</h1>
 
-<h2>Книги</h2>
-<table>
-  <tr><th>Поле</th><th>min</th><th>max</th><th>avg</th></tr>
-  <tr>
-    <td>id</td>
-    <td>{{ book_stats.id.min if book_stats.id.min is not none else '—' }}</td>
-    <td>{{ book_stats.id.max if book_stats.id.max is not none else '—' }}</td>
-    <td>{{ '%.2f'|format(book_stats.id.avg) if book_stats.id.avg is not none else '—' }}</td>
-  </tr>
-  <tr>
-    <td>year</td>
-    <td>{{ book_stats.year.min if book_stats.year.min is not none else '—' }}</td>
-    <td>{{ book_stats.year.max if book_stats.year.max is not none else '—' }}</td>
-    <td>{{ '%.2f'|format(book_stats.year.avg) if book_stats.year.avg is not none else '—' }}</td>
-  </tr>
-  <tr>
-    <td>author_id</td>
-    <td>{{ book_stats.author_id.min if book_stats.author_id.min is not none else '—' }}</td>
-    <td>{{ book_stats.author_id.max if book_stats.author_id.max is not none else '—' }}</td>
-    <td>{{ '%.2f'|format(book_stats.author_id.avg) if book_stats.author_id.avg is not none else '—' }}</td>
-  </tr>
-</table>
-<p>Всего книг: {{ book_stats.count }}</p>
+{% block title %}Статистика{% endblock %}
+
+
+{% macro stats_table(stats, labels) %}
+
+<div class="table-wrapper">
+
+    <table>
+
+        <thead>
+        <tr>
+            <th>Поле</th>
+            <th>Минимум (MIN)</th>
+            <th>Максимум (MAX)</th>
+            <th>Среднее (AVG)</th>
+        </tr>
+        </thead>
+
+        <tbody>
+
+        {% for field, values in stats.items() %}
+
+        {% if field != 'count' %}
+
+        <tr>
+            <td>{{ labels.get(field, field) }}</td>
+
+            <td>
+                {{ values.min
+                if values.min is not none else '—' }}
+            </td>
+
+            <td>
+                {{ values.max
+                if values.max is not none else '—' }}
+            </td>
+
+            <td>
+                {% if values.avg is not none %}
+                {{ '%.2f' | format(values.avg) }}
+                {% else %}
+                —
+                {% endif %}
+            </td>
+        </tr>
+
+        {% endif %}
+
+        {% endfor %}
+
+        </tbody>
+
+    </table>
+
+</div>
+
+<p class="info">
+    Количество активных записей: {{ stats.count }}
+</p>
+
+{% endmacro %}
+
+
+{% block content %}
+
+<h1>Статистические показатели</h1>
+
+<p class="info">
+    При вычислении статистических показателей учитываются
+    только активные записи.
+</p>
+
+
+<h2>Литературные произведения</h2>
+
+{% set book_labels = {
+'id': 'ID книги',
+'year': 'Год издания',
+'page_count': 'Количество страниц',
+'circulation': 'Тираж',
+'author_id': 'ID автора'
+} %}
+
+{{ stats_table(book_stats, book_labels) }}
+
 
 <h2>Авторы</h2>
-<table>
-  <tr><th>Поле</th><th>min</th><th>max</th><th>avg</th></tr>
-  <tr>
-    <td>id</td>
-    <td>{{ author_stats.id.min if author_stats.id.min is not none else '—' }}</td>
-    <td>{{ author_stats.id.max if author_stats.id.max is not none else '—' }}</td>
-    <td>{{ '%.2f'|format(author_stats.id.avg) if author_stats.id.avg is not none else '—' }}</td>
-  </tr>
-  <tr>
-    <td>birth_year</td>
-    <td>{{ author_stats.birth_year.min if author_stats.birth_year.min is not none else '—' }}</td>
-    <td>{{ author_stats.birth_year.max if author_stats.birth_year.max is not none else '—' }}</td>
-    <td>{{ '%.2f'|format(author_stats.birth_year.avg) if author_stats.birth_year.avg is not none else '—' }}</td>
-  </tr>
-</table>
-<p>Всего авторов: {{ author_stats.count }}</p>
+
+{% set author_labels = {
+'id': 'ID автора',
+'birth_year': 'Год рождения',
+'death_year': 'Год смерти'
+} %}
+
+{{ stats_table(author_stats, author_labels) }}
+
+<p class="info">
+    Прочерк обозначает отсутствие числовых данных для вычисления.
+</p>
+
 {% endblock %}

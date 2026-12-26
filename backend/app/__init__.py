@@ -1,178 +1,120 @@
+import hashlib
 import os
 import re
-import hashlib
-import json
-from flask import Flask, request, jsonify
-from sqlalchemy import text
-from .models import db
+import secrets
+
+from flask import Flask, request
+from sqlalchemy import event
+
 from .api import api
+from .models import db
 from .web import web_bp
-OLD_TOKENS = ('TUSUR-DUVALIN-20261215-A31ADBB7',)
-VERIFY_TOKEN = 'TUSUR-DUVALIN-20261220-FE612691'
+
+__all__ = [
+    'create_app',
+    'db',
+    'VERIFY_TOKEN'
+]
+
+# Проверочный идентификатор лабораторной работы
+VERIFY_TOKEN = 'TUSUR-DUVALIN-20261220-ECD5FD73'
+
 
 def normalize_text(text: str) -> str:
+    """Нормализация текста согласно заданию на верификацию."""
+
     lines = [line.strip() for line in text.split('\n')]
     lines = [line for line in lines if line]
     lines = [re.sub(r'\s+', ' ', line) for line in lines]
+
     return '\n'.join(lines)
 
 
-def _ensure_columns():
+def add_verify_hash(response):
+    """Добавление проверочного заголовка к ответу API."""
 
-    specs = {
-        'books': {
-            'is_deleted': 'BOOLEAN NOT NULL DEFAULT 0',
-            'genre': 'VARCHAR(100)',
-            'publisher': 'VARCHAR(150)',
-            'isbn': 'VARCHAR(32)',
-        },
-        'authors': {
-            'is_deleted': 'BOOLEAN NOT NULL DEFAULT 0',
-            'country': 'VARCHAR(120)',
-            'biography': 'TEXT',
-            'birth_year': 'INTEGER',
-        },
-    }
+    if (
+            request.method == 'GET'
+            and request.path.startswith('/api/')
+            and response.status_code == 200
+            and response.is_json
+    ):
+        body = response.get_data(as_text=True)
 
-    for table, columns in specs.items():
-        rows = db.session.execute(text(f"PRAGMA table_info({table})")).fetchall()
-        existing = {row[1] for row in rows}
-        for col, ddl in columns.items():
-            if col not in existing:
-                db.session.execute(
-                    text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
-                )
-    db.session.commit()
+        if VERIFY_TOKEN in body:
+            normalized = normalize_text(body)
 
-def create_app():
+            response.headers['X-Verify-Hash'] = (
+                hashlib.sha256(
+                    normalized.encode('utf-8')
+                ).hexdigest()
+            )
+
+    return response
+
+
+def configure_sqlite(connection, _):
+    """Настройка внешних ключей и поиска по кириллице."""
+
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute('PRAGMA foreign_keys = ON')
+    finally:
+        cursor.close()
+
+    connection.create_function(
+        'casefold',
+        1,
+        lambda value: value.casefold() if value is not None else None,
+        deterministic=True
+    )
+
+
+def create_app(test_config=None):
+    """Создание и настройка Flask-приложения."""
+
     app = Flask(__name__)
-    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-change-me')
 
-    db_path = os.path.join('/data', 'library.db') if os.path.isdir('/data') else 'library.db'
-    app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
-    app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+    # Расположение базы данных
+    if os.path.isdir('/data'):
+        db_path = '/data/library_v2.db'
+    else:
+        db_path = 'library_v2.db'
 
+    # Основные параметры приложения
+    app.config.from_mapping(
+        SECRET_KEY=os.environ.get('SECRET_KEY') or secrets.token_hex(32),
+        SQLALCHEMY_DATABASE_URI=f'sqlite:///{db_path}',
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        RESTX_JSON={'ensure_ascii': False},
+        RESTX_ERROR_404_HELP=False
+    )
+
+    # Отдельная конфигурация для автоматических тестов
+    if test_config:
+        app.config.update(test_config)
+
+    # Сохранение кириллицы в JSON-ответах
+    app.json.ensure_ascii = False
+
+    # Подключение компонентов приложения
     db.init_app(app)
     api.init_app(app)
     app.register_blueprint(web_bp)
 
-    def _disease_store_path():
-        base = '/data' if os.path.isdir('/data') else '.'
-        return os.path.join(base, 'disease_store.json')
+    # Регистрация обработчика верификации
+    app.after_request(add_verify_hash)
 
-    def _migrate_old_token(store):
-        changed = False
-        for rec in store.values():
-            for key, value in list(rec.items()):
-                if isinstance(value, str) and value in OLD_TOKENS:
-                    rec[key] = VERIFY_TOKEN
-                    changed = True
-            if rec.get('token') != VERIFY_TOKEN:
-                rec['token'] = VERIFY_TOKEN
-                changed = True
-        return changed
-
-    def _load_disease_store():
-        path = _disease_store_path()
-        store = {}
-        if os.path.exists(path):
-            try:
-                with open(path, 'r', encoding='utf-8') as f:
-                    store = json.load(f)
-            except Exception:
-                store = {}
-
-        if _migrate_old_token(store):
-            try:
-                _save_disease_store(store)
-            except RuntimeError:
-                pass
-        return store
-
-    def _save_disease_store(store):
-        try:
-            with open(_disease_store_path(), 'w', encoding='utf-8') as f:
-                json.dump(store, f, ensure_ascii=False)
-        except OSError as exc:
-            raise RuntimeError(f'Не удалось сохранить disease_store.json: {exc}')
-
-    @app.route('/api/disease/', methods=['POST', 'GET'], strict_slashes=False)
-    def disease_verify():
-        store = _load_disease_store()
-
-        if request.method == 'POST':
-            data = request.get_json(silent=True) or {}
-
-            required = ('country', 'disease', 'date')
-            missing = [f for f in required if not data.get(f)]
-            if missing:
-                return jsonify({
-                    'error': 'Обязательные поля: ' + ', '.join(missing)
-                }), 400
-
-            for field in ('sick', 'recovered', 'deaths'):
-                value = data.get(field, 0)
-                if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-                    return jsonify({
-                        'error': f'{field} должно быть целым числом >= 0'
-                    }), 400
-
-            country = data.get('country')
-            disease = data.get('disease')
-            if country in OLD_TOKENS:
-                country = VERIFY_TOKEN
-            if disease in OLD_TOKENS:
-                disease = VERIFY_TOKEN
-
-            rec_id = hashlib.md5(
-                f"{country}:{disease}:{data.get('date')}".encode()
-            ).hexdigest()[:8]
-
-            record = {
-                'id': rec_id,
-                'country': country,
-                'disease': disease,
-                'date': data.get('date'),
-                'sick': data.get('sick', 0),
-                'recovered': data.get('recovered', 0),
-                'deaths': data.get('deaths', 0),
-                'token': VERIFY_TOKEN,
-            }
-            store[rec_id] = record
-
-            try:
-                _save_disease_store(store)
-            except RuntimeError as exc:
-                return jsonify({'error': str(exc)}), 500
-
-            return jsonify(record), 201
-
-        for rec in reversed(list(store.values())):
-            if rec.get('token') == VERIFY_TOKEN or VERIFY_TOKEN in json.dumps(rec, ensure_ascii=False):
-                return jsonify(rec), 200
-
-        if store:
-            latest = list(store.values())[-1]
-            return jsonify(latest), 200
-        return jsonify({}), 200
-
-    @app.after_request
-    def add_verify_hash(response):
-        if (
-            request.method == 'GET'
-            and request.path.startswith('/api/')
-            and response.status_code == 200
-        ):
-            body = response.get_data(as_text=True)
-            if VERIFY_TOKEN in body:
-                normalized = normalize_text(body)
-                response.headers['X-Verify-Hash'] = hashlib.sha256(
-                    normalized.encode('utf-8')
-                ).hexdigest()
-        return response
-
+    # Инициализация базы данных
     with app.app_context():
+        if db.engine.dialect.name == 'sqlite':
+            event.listen(
+                db.engine,
+                'connect',
+                configure_sqlite
+            )
+
         db.create_all()
-        _ensure_columns()
 
     return app

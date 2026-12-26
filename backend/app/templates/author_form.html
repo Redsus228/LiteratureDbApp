@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}
+{{ 'Редактирование автора' if author else 'Добавление автора' }}
+{% endblock %}
+
+{% block content %}
+
+<h1>
+    {{ 'Редактирование автора' if author else 'Добавление автора' }}
+</h1>
+
+<form method="post" class="data-form">
+
+    <label for="name">
+        ФИО автора <span class="required">*</span>
+    </label>
+
+    <input
+            type="text"
+            id="name"
+            name="name"
+            maxlength="120"
+            value="{{ form.name or '' }}"
+            required
+    >
+
+    <label for="country">Страна</label>
+
+    <input
+            type="text"
+            id="country"
+            name="country"
+            maxlength="120"
+            value="{{ form.country or '' }}"
+    >
+
+    <label for="birth_year">Год рождения</label>
+
+    <input
+            type="number"
+            id="birth_year"
+            name="birth_year"
+            min="1"
+            value="{{ form.birth_year or '' }}"
+    >
+
+    <label for="death_year">Год смерти</label>
+
+    <input
+            type="number"
+            id="death_year"
+            name="death_year"
+            min="1"
+            value="{{ form.death_year or '' }}"
+    >
+
+    <p class="info">
+        <span class="required">*</span> — обязательные поля
+    </p>
+
+    <div class="form-actions">
+
+        <button type="submit">
+            {{ 'Сохранить изменения' if author else 'Добавить автора' }}
+        </button>
+
+        <a href="{{ url_for('web.list_authors') }}">
+            Отмена
+        </a>
+
+    </div>
+
+</form>
+
+{% endblock %}

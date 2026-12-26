@@ -1,358 +1,528 @@
-from flask import request
-from flask_restx import Api, Resource, Namespace, fields
-from sqlalchemy import func
+from flask import current_app, request
+from flask_restx import Api, Namespace, Resource, fields, inputs
+from sqlalchemy.exc import SQLAlchemyError
+
 from .models import db, Author, Book
+from . import services
 
-api = Api(title='Library API', version='1.0', doc='/swagger', prefix='/api')
+api = Api(
+    title='API литературного каталога',
+    version='1.0',
+    description=(
+        'Программный интерфейс для управления литературными '
+        'произведениями и их авторами'
+    ),
+    doc='/swagger',
+    prefix='/api'
+)
 
-book_model = api.model('Book', {
-    'id': fields.Integer(readonly=True),
-    'title': fields.String(required=True),
-    'year': fields.Integer,
-    'genre': fields.String,
-    'publisher': fields.String,
-    'isbn': fields.String,
-    'author_id': fields.Integer(required=True),
-    'author_name': fields.String(attribute='author.name', readonly=True),
-    'is_deleted': fields.Boolean(readonly=True),
-})
+books_ns = Namespace(
+    'books',
+    description='Управление литературными произведениями'
+)
 
-book_create_model = api.model('BookCreate', {
-    'title': fields.String(required=True),
-    'year': fields.Integer,
-    'genre': fields.String,
-    'publisher': fields.String,
-    'isbn': fields.String,
-    'author_id': fields.Integer(required=True),
-})
+authors_ns = Namespace(
+    'authors',
+    description='Управление авторами'
+)
 
-author_model = api.model('Author', {
-    'id': fields.Integer(readonly=True),
-    'name': fields.String(required=True),
-    'country': fields.String,
-    'biography': fields.String,
-    'birth_year': fields.Integer,
-    'is_deleted': fields.Boolean(readonly=True),
-})
-
-author_create_model = api.model('AuthorCreate', {
-    'name': fields.String(required=True),
-    'country': fields.String,
-    'biography': fields.String,
-    'birth_year': fields.Integer,
-})
-
-books_ns = Namespace('books', description='Книги')
 api.add_namespace(books_ns)
+api.add_namespace(authors_ns)
+
+# Входные данные книги
+book_input = api.model('BookInput', {
+    'title': fields.String(
+        required=True,
+        min_length=1,
+        max_length=200,
+        description='Название произведения',
+        example='Евгений Онегин'
+    ),
+    'genre': fields.String(
+        max_length=100,
+        description='Жанр произведения',
+        example='Роман в стихах'
+    ),
+    'year': fields.Integer(
+        min=1,
+        description='Год издания',
+        example=1833
+    ),
+    'page_count': fields.Integer(
+        min=1,
+        description='Количество страниц',
+        example=320
+    ),
+    'circulation': fields.Integer(
+        min=0,
+        description='Тираж',
+        example=10000
+    ),
+    'author_id': fields.Integer(
+        required=True,
+        min=1,
+        description='Идентификатор автора',
+        example=1
+    )
+})
+
+# Выходные данные книги
+book_model = api.inherit('Book', book_input, {
+    'id': fields.Integer(
+        readonly=True,
+        description='Идентификатор книги'
+    ),
+    'author_name': fields.String(
+        attribute='author.name',
+        readonly=True,
+        description='Имя автора'
+    ),
+    'is_deleted': fields.Boolean(
+        readonly=True,
+        description='Признак мягкого удаления'
+    )
+})
+
+# Входные данные автора
+author_input = api.model('AuthorInput', {
+    'name': fields.String(
+        required=True,
+        min_length=1,
+        max_length=120,
+        description='ФИО автора',
+        example='Пушкин А. С.'
+    ),
+    'country': fields.String(
+        max_length=120,
+        description='Страна',
+        example='Россия'
+    ),
+    'birth_year': fields.Integer(
+        min=1,
+        description='Год рождения',
+        example=1799
+    ),
+    'death_year': fields.Integer(
+        min=1,
+        description='Год смерти',
+        example=1837
+    )
+})
+
+# Выходные данные автора
+author_model = api.inherit('Author', author_input, {
+    'id': fields.Integer(
+        readonly=True,
+        description='Идентификатор автора'
+    ),
+    'is_deleted': fields.Boolean(
+        readonly=True,
+        description='Признак мягкого удаления'
+    )
+})
+
+# Статистические показатели числового поля
+numeric_stats_model = api.model('NumericStats', {
+    'min': fields.Integer(
+        description='Минимальное значение'
+    ),
+    'max': fields.Integer(
+        description='Максимальное значение'
+    ),
+    'avg': fields.Float(
+        description='Среднее арифметическое значение'
+    )
+})
+
+# Статистика литературных произведений
+book_stats_model = api.model('BookStats', {
+    'count': fields.Integer(
+        description='Количество активных книг'
+    ),
+    **{
+        name: fields.Nested(numeric_stats_model)
+        for name in services.BOOK_NUMERIC_FIELDS
+    }
+})
+
+# Статистика авторов
+author_stats_model = api.model('AuthorStats', {
+    'count': fields.Integer(
+        description='Количество активных авторов'
+    ),
+    **{
+        name: fields.Nested(numeric_stats_model)
+        for name in services.AUTHOR_NUMERIC_FIELDS
+    }
+})
+
+
+def sort_choices(sort_fields):
+    """Формирование вариантов направления сортировки."""
+
+    choices = []
+
+    for name in sort_fields:
+        choices.append(name)
+        choices.append(f'-{name}')
+
+    return choices
+
 
 books_parser = books_ns.parser()
-books_parser.add_argument('q', type=str, location='args')
-books_parser.add_argument('author_id', type=int, location='args')
+
+books_parser.add_argument(
+    'q',
+    type=str,
+    location='args',
+    default='',
+    help='Поиск по названию произведения'
+)
+
+books_parser.add_argument(
+    'author_id',
+    type=inputs.positive,
+    location='args',
+    help='Фильтрация по идентификатору автора'
+)
+
 books_parser.add_argument(
     'sort',
-    choices=(
-        'id', '-id',
-        'title', '-title',
-        'year', '-year',
-        'author_id', '-author_id',
-        'genre', '-genre',
-        'publisher', '-publisher',
-        'isbn', '-isbn',
-        'is_deleted', '-is_deleted',
-        'author', '-author',
-    ),
+    type=str,
     location='args',
+    choices=sort_choices(services.BOOK_SORT_FIELDS),
+    default='title',
+    help='Поле и направление сортировки'
 )
-books_parser.add_argument('include_deleted', type=bool, location='args', default=False)
+
+books_parser.add_argument(
+    'include_deleted',
+    type=inputs.boolean,
+    location='args',
+    default=False,
+    help='Включить архивные записи'
+)
+
+authors_parser = authors_ns.parser()
+
+authors_parser.add_argument(
+    'sort',
+    type=str,
+    location='args',
+    choices=sort_choices(services.AUTHOR_SORT_FIELDS),
+    default='name',
+    help='Поле и направление сортировки'
+)
+
+authors_parser.add_argument(
+    'include_deleted',
+    type=inputs.boolean,
+    location='args',
+    default=False,
+    help='Включить архивные записи'
+)
+delete_parser = api.parser()
+
+delete_parser.add_argument(
+    'confirm',
+    type=inputs.boolean,
+    location='args',
+    default=False,
+    help='Подтверждение удаления записи'
+)
 
 
-def _apply_book_sort(query, sort):
-    if not sort:
-        return query
+def get_payload(namespace):
+    """Получение JSON-объекта из тела запроса."""
 
-    field = sort.lstrip('-')
-    if field == 'author':
-        query = query.join(Author, Book.author_id == Author.id)
-        column = Author.name
-    elif hasattr(Book, field):
-        column = getattr(Book, field)
-    else:
-        return query
+    data = request.get_json(silent=True)
 
-    return query.order_by(column.desc() if sort.startswith('-') else column)
+    if not isinstance(data, dict):
+        namespace.abort(400, 'Ожидается JSON-объект')
+
+    return data
 
 
-def _num(value):
-    return None if value is None else float(value)
+def get_record(namespace, model, record_id, deleted=False):
+    """Получение активной или архивной записи."""
+
+    record = db.session.get(model, record_id)
+
+    if record is None or record.is_deleted != deleted:
+        namespace.abort(404, 'Запись не найдена')
+
+    return record
+
+
+def execute_operation(namespace, operation, *args, **kwargs):
+    """Выполнение операции с обработкой ошибок."""
+
+    try:
+        return operation(*args, **kwargs)
+
+    except ValueError as error:
+        namespace.abort(400, str(error))
+
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception('Ошибка работы с базой данных')
+        namespace.abort(500, 'Ошибка работы с базой данных')
+
+
+def check_confirmation(namespace):
+    """Проверка подтверждения удаления."""
+
+    args = delete_parser.parse_args()
+
+    if not args['confirm']:
+        namespace.abort(
+            400,
+            'Для удаления необходимо подтверждение: ?confirm=true'
+        )
 
 
 @books_ns.route('/')
 class BookList(Resource):
-    @books_ns.marshal_list_with(book_model)
+
+    @books_ns.doc(description='Получение списка литературных произведений')
     @books_ns.expect(books_parser)
+    @books_ns.marshal_list_with(book_model)
     def get(self):
+        """Получить список книг."""
+
         args = books_parser.parse_args()
-        query = Book.query
 
-        if not args.get('include_deleted'):
-            query = query.filter(Book.is_deleted == False)
+        return execute_operation(
+            books_ns,
+            services.get_books,
+            q=args['q'],
+            author_id=args['author_id'],
+            sort=args['sort'],
+            include_deleted=args['include_deleted']
+        )
 
-        if args['q']:
-            query = query.filter(Book.title.ilike(f"%{args['q']}%"))
-
-        if args['author_id']:
-            query = query.filter(Book.author_id == args['author_id'])
-
-        query = _apply_book_sort(query, args['sort'])
-        return query.all()
-
-    @books_ns.expect(book_create_model)
+    @books_ns.doc(description='Добавление нового произведения')
+    @books_ns.expect(book_input, validate=True)
     @books_ns.marshal_with(book_model, code=201)
+    @books_ns.response(400, 'Некорректные данные книги')
     def post(self):
-        payload = books_ns.payload or {}
-        data = {
-            k: payload.get(k)
-            for k in ('title', 'year', 'genre', 'publisher', 'isbn', 'author_id')
-            if k in payload
-        }
+        """Добавить книгу."""
 
-        if not data.get('title'):
-            books_ns.abort(400, 'Поле title обязательно')
-        if not data.get('author_id'):
-            books_ns.abort(400, 'Поле author_id обязательно')
+        data = get_payload(books_ns)
 
-        author = Author.query.filter_by(
-            id=data['author_id'],
-            is_deleted=False
-        ).first()
-        if not author:
-            books_ns.abort(400, 'Автор не найден или удалён')
+        book = execute_operation(
+            books_ns,
+            services.save_book,
+            data
+        )
 
-        book = Book(**data)
-        db.session.add(book)
-        db.session.commit()
         return book, 201
+
+
+@books_ns.route('/<int:id>')
+@books_ns.param('id', 'Идентификатор книги')
+@books_ns.response(404, 'Книга не найдена')
+class BookDetail(Resource):
+
+    @books_ns.marshal_with(book_model)
+    def get(self, id):
+        """Получить книгу по идентификатору."""
+
+        return get_record(books_ns, Book, id)
+
+    @books_ns.expect(book_input, validate=True)
+    @books_ns.marshal_with(book_model)
+    @books_ns.response(400, 'Некорректные данные книги')
+    def put(self, id):
+        """Полностью обновить сведения о книге."""
+
+        book = get_record(books_ns, Book, id)
+        data = get_payload(books_ns)
+
+        return execute_operation(
+            books_ns,
+            services.save_book,
+            data,
+            book
+        )
+
+    @books_ns.expect(delete_parser)
+    @books_ns.response(200, 'Книга перемещена в архив')
+    @books_ns.response(400, 'Требуется подтверждение удаления')
+    def delete(self, id):
+        """Переместить книгу в архив."""
+
+        check_confirmation(books_ns)
+
+        book = get_record(books_ns, Book, id)
+
+        execute_operation(
+            books_ns,
+            services.delete_book,
+            book
+        )
+
+        return {
+            'message': 'Книга перемещена в архив',
+            'id': id
+        }, 200
+
+
+@books_ns.route('/<int:id>/restore')
+@books_ns.param('id', 'Идентификатор книги')
+class BookRestore(Resource):
+
+    @books_ns.marshal_with(book_model)
+    @books_ns.response(400, 'Автор книги находится в архиве')
+    @books_ns.response(404, 'Книга не найдена в архиве')
+    def post(self, id):
+        """Восстановить книгу из архива."""
+
+        book = get_record(
+            books_ns,
+            Book,
+            id,
+            deleted=True
+        )
+
+        execute_operation(
+            books_ns,
+            services.restore_book,
+            book
+        )
+
+        return book, 200
 
 
 @books_ns.route('/stats')
 class BookStats(Resource):
+
+    @books_ns.marshal_with(book_stats_model)
     def get(self):
-        row = db.session.query(
-            func.count(Book.id),
-            func.min(Book.id), func.max(Book.id), func.avg(Book.id),
-            func.min(Book.year), func.max(Book.year), func.avg(Book.year),
-            func.min(Book.author_id), func.max(Book.author_id), func.avg(Book.author_id),
-        ).filter(Book.is_deleted == False).one()
+        """Получить статистику по числовым полям книг."""
 
-        return {
-            'count': row[0],
-            'id': {'min': row[1], 'max': row[2], 'avg': _num(row[3])},
-            'year': {'min': row[4], 'max': row[5], 'avg': _num(row[6])},
-            'author_id': {'min': row[7], 'max': row[8], 'avg': _num(row[9])},
-        }
-
-
-@books_ns.route('/<int:id>')
-class BookDetail(Resource):
-    @books_ns.marshal_with(book_model)
-    def get(self, id):
-        return Book.query.filter_by(
-            id=id,
-            is_deleted=False
-        ).first_or_404(description="Книга не найдена")
-
-    @books_ns.expect(book_create_model)
-    @books_ns.marshal_with(book_model)
-    def put(self, id):
-        book = Book.query.filter_by(
-            id=id,
-            is_deleted=False
-        ).first_or_404(description="Книга не найдена")
-
-        payload = books_ns.payload or {}
-        data = {
-            k: payload.get(k)
-            for k in ('title', 'year', 'genre', 'publisher', 'isbn', 'author_id')
-            if k in payload
-        }
-
-        if 'author_id' in data:
-            author = Author.query.filter_by(
-                id=data['author_id'],
-                is_deleted=False
-            ).first()
-            if not author:
-                books_ns.abort(400, 'Автор не найден или удалён')
-
-        for key, value in data.items():
-            setattr(book, key, value)
-
-        db.session.commit()
-        return book
-
-    @books_ns.response(200, 'Книга удалена')
-    @books_ns.response(400, 'Требуется подтверждение')
-    def delete(self, id):
-        confirm = request.args.get('confirm', '').lower() in ('true', '1', 'yes')
-        if not confirm:
-            return {'message': 'Для удаления необходимо подтверждение: ?confirm=true'}, 400
-
-        book = Book.query.filter_by(
-            id=id,
-            is_deleted=False
-        ).first_or_404(description="Книга не найдена")
-
-        book.is_deleted = True
-        db.session.commit()
-        return {'message': 'Книга перемещена в архив (soft delete)', 'id': id}, 200
-
-
-@books_ns.route('/<int:id>/restore')
-class BookRestore(Resource):
-    @books_ns.response(200, 'Книга восстановлена')
-    @books_ns.marshal_with(book_model)
-    def post(self, id):
-        book = Book.query.filter_by(
-            id=id,
-            is_deleted=True
-        ).first_or_404(description="Книга не найдена в архиве")
-
-        book.is_deleted = False
-        db.session.commit()
-        return book
-
-
-authors_ns = Namespace('authors', description='Авторы')
-api.add_namespace(authors_ns)
-
-authors_parser = authors_ns.parser()
-authors_parser.add_argument('include_deleted', type=bool, location='args', default=False)
-authors_parser.add_argument(
-    'sort',
-    choices=(
-        'id', '-id',
-        'name', '-name',
-        'country', '-country',
-        'birth_year', '-birth_year',
-        'is_deleted', '-is_deleted',
-    ),
-    location='args',
-)
-
-
-def _apply_author_sort(query, sort):
-    if not sort:
-        return query
-    field = sort.lstrip('-')
-    if not hasattr(Author, field):
-        return query
-    column = getattr(Author, field)
-    return query.order_by(column.desc() if sort.startswith('-') else column)
+        return execute_operation(
+            books_ns,
+            services.get_book_stats
+        )
 
 
 @authors_ns.route('/')
 class AuthorList(Resource):
-    @authors_ns.marshal_list_with(author_model)
+
     @authors_ns.expect(authors_parser)
+    @authors_ns.marshal_list_with(author_model)
     def get(self):
+        """Получить список авторов."""
+
         args = authors_parser.parse_args()
-        query = Author.query
 
-        if not args.get('include_deleted'):
-            query = query.filter(Author.is_deleted == False)
+        return execute_operation(
+            authors_ns,
+            services.get_authors,
+            sort=args['sort'],
+            include_deleted=args['include_deleted']
+        )
 
-        query = _apply_author_sort(query, args['sort'])
-        return query.order_by(Author.name).all() if not args['sort'] else query.all()
-
-    @authors_ns.expect(author_create_model)
+    @authors_ns.expect(author_input, validate=True)
     @authors_ns.marshal_with(author_model, code=201)
+    @authors_ns.response(400, 'Некорректные данные автора')
     def post(self):
-        payload = authors_ns.payload or {}
-        data = {
-            k: payload.get(k)
-            for k in ('name', 'country', 'biography', 'birth_year')
-            if k in payload
-        }
+        """Добавить автора."""
 
-        if not data.get('name'):
-            authors_ns.abort(400, 'Поле name обязательно')
+        data = get_payload(authors_ns)
 
-        author = Author(**data)
-        db.session.add(author)
-        db.session.commit()
+        author = execute_operation(
+            authors_ns,
+            services.save_author,
+            data
+        )
+
         return author, 201
+
+
+@authors_ns.route('/<int:id>')
+@authors_ns.param('id', 'Идентификатор автора')
+@authors_ns.response(404, 'Автор не найден')
+class AuthorDetail(Resource):
+
+    @authors_ns.marshal_with(author_model)
+    def get(self, id):
+        """Получить автора по идентификатору."""
+
+        return get_record(authors_ns, Author, id)
+
+    @authors_ns.expect(author_input, validate=True)
+    @authors_ns.marshal_with(author_model)
+    @authors_ns.response(400, 'Некорректные данные автора')
+    def put(self, id):
+        """Полностью обновить сведения об авторе."""
+
+        author = get_record(authors_ns, Author, id)
+        data = get_payload(authors_ns)
+
+        return execute_operation(
+            authors_ns,
+            services.save_author,
+            data,
+            author
+        )
+
+    @authors_ns.expect(delete_parser)
+    @authors_ns.response(200, 'Автор и его книги перемещены в архив')
+    @authors_ns.response(400, 'Требуется подтверждение удаления')
+    def delete(self, id):
+        """Переместить автора и его книги в архив."""
+
+        check_confirmation(authors_ns)
+
+        author = get_record(authors_ns, Author, id)
+
+        execute_operation(
+            authors_ns,
+            services.delete_author,
+            author
+        )
+
+        return {
+            'message': 'Автор и его книги перемещены в архив',
+            'id': id
+        }, 200
+
+
+@authors_ns.route('/<int:id>/restore')
+@authors_ns.param('id', 'Идентификатор автора')
+class AuthorRestore(Resource):
+
+    @authors_ns.marshal_with(author_model)
+    @authors_ns.response(404, 'Автор не найден в архиве')
+    def post(self, id):
+        """Восстановить автора из архива."""
+
+        author = get_record(
+            authors_ns,
+            Author,
+            id,
+            deleted=True
+        )
+
+        execute_operation(
+            authors_ns,
+            services.restore_author,
+            author
+        )
+
+        return author, 200
 
 
 @authors_ns.route('/stats')
 class AuthorStats(Resource):
+
+    @authors_ns.marshal_with(author_stats_model)
     def get(self):
-        row = db.session.query(
-            func.count(Author.id),
-            func.min(Author.id), func.max(Author.id), func.avg(Author.id),
-            func.min(Author.birth_year), func.max(Author.birth_year), func.avg(Author.birth_year),
-        ).filter(Author.is_deleted == False).one()
+        """Получить статистику по числовым полям авторов."""
 
-        return {
-            'count': row[0],
-            'id': {'min': row[1], 'max': row[2], 'avg': _num(row[3])},
-            'birth_year': {'min': row[4], 'max': row[5], 'avg': _num(row[6])},
-        }
-
-
-@authors_ns.route('/<int:id>')
-class AuthorDetail(Resource):
-    @authors_ns.marshal_with(author_model)
-    def get(self, id):
-        return Author.query.filter_by(
-            id=id,
-            is_deleted=False
-        ).first_or_404(description="Автор не найден")
-
-    @authors_ns.expect(author_create_model)
-    @authors_ns.marshal_with(author_model)
-    def put(self, id):
-        author = Author.query.filter_by(
-            id=id,
-            is_deleted=False
-        ).first_or_404(description="Автор не найден")
-
-        payload = authors_ns.payload or {}
-        for key in ('name', 'country', 'biography', 'birth_year'):
-            if key in payload:
-                setattr(author, key, payload[key])
-
-        db.session.commit()
-        return author
-
-    @authors_ns.response(200, 'Автор удалён')
-    def delete(self, id):
-        confirm = request.args.get('confirm', '').lower() in ('true', '1', 'yes')
-        if not confirm:
-            return {'message': 'Для удаления необходимо подтверждение: ?confirm=true'}, 400
-
-        author = Author.query.filter_by(
-            id=id,
-            is_deleted=False
-        ).first_or_404(description="Автор не найден")
-
-        author.is_deleted = True
-        for book in author.books:
-            book.is_deleted = True
-
-        db.session.commit()
-        return {'message': 'Автор и его книги перемещены в архив', 'id': id}, 200
-
-
-@authors_ns.route('/<int:id>/restore')
-class AuthorRestore(Resource):
-    @authors_ns.response(200, 'Автор восстановлен')
-    @authors_ns.marshal_with(author_model)
-    def post(self, id):
-        author = Author.query.filter_by(
-            id=id,
-            is_deleted=True
-        ).first_or_404(description="Автор не найден в архиве")
-
-        author.is_deleted = False
-        db.session.commit()
-        return author
+        return execute_operation(
+            authors_ns,
+            services.get_author_stats
+        )

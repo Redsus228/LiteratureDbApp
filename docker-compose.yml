@@ -1,13 +1,15 @@
-version: '3.8'
-
 services:
   web:
-    build: .                     # Собирает образ из Dockerfile в текущей директории
-    container_name: library_app  # Имя контейнера для удобства
+    build: .
+    container_name: library_app
+
     ports:
-      - "8000:8000"              # Пробрасывает порт 8000 наружу (на ваш ПК)
+      - "8000:8000"
+
     volumes:
-      - ./data:/data             # Постоянное хранилище для БД SQLite
+      - ./data:/data
+
     environment:
-      - SECRET_KEY=my-super-secret-key-for-local-dev
-    restart: unless-stopped      # Автоматически перезапускать при падении
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+
+    restart: unless-stopped
